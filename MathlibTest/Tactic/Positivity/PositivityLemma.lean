@@ -227,6 +227,20 @@ example {γ : Type*} (x : γ) : 0 < (k x : β) := by positivity
 
 end PremiseWithoutZero
 
+namespace Iff
+
+/-! An `↔` lemma is used through `Iff.mpr`: its right-hand side is the last premise. -/
+
+@[local positivity_lemma] axiom f_pos_iff {x : α} : 0 < f x ↔ 0 < x
+@[local positivity_lemma] axiom k_ne_zero_iff {x : α} : (k x : β) ≠ 0 ↔ x ≠ 0
+@[local positivity_lemma] axiom g_nonneg_iff {x y : α} : 0 ≤ x → (0 ≤ g x y ↔ 0 < y)
+
+example {x : α} (hx : 0 < x) : 0 < f x := by positivity
+example {x : α} (hx : x ≠ 0) : (k x : β) ≠ 0 := by positivity
+example {x y : α} (hx : 0 ≤ x) (hy : 0 < y) : 0 ≤ g x y := by positivity
+
+end Iff
+
 /-! ### The cache -/
 
 namespace Cache
@@ -274,7 +288,8 @@ theorem neg_pos'' {a : ℤ} : a < 0 → 0 < -a := Int.neg_pos_of_neg
 
 /--
 error: @[positivity_lemma] attribute only applies to lemmas proving 0 [</≤/≠] f x₁ ... xₙ or f x₁ ... xₙ [>/≥/≠] 0.
-The conclusion a < 0 ↔ 0 < -a is not a positivity proposition
+The conclusion a < 0 is not a positivity proposition
+For an `↔` lemma, the left-hand side must be the conclusion.
 -/
 #guard_msgs in
 @[local positivity_lemma]

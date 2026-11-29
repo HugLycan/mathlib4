@@ -230,6 +230,8 @@ such that there is a local hypothesis `b < a`, `b ≤ a`, `a ≠ b` or `b ≠ a`
           | _ => return .none
     return result
 
+attribute [positivity_lemma] neg_ne_zero
+
 /-- The `positivity` extension which identifies expressions of the form `a * b`,
 such that `positivity` successfully recognises both `a` and `b`. -/
 @[positivity _ * _] def evalMul : PositivityExt where eval {u α} zα pα? e := do
@@ -413,32 +415,11 @@ meta def evalAbs : PositivityExt where eval {_u} (α zα pα?) (e : Q($α)) :=
     let pa' ← mkAppM ``abs_nonneg #[a]
     pure (.nonnegative (pα := pα') pa')
 
+@[deprecated Int.natAbs_pos +typeChanged (since := "2026-11-28")]
 theorem int_natAbs_pos {n : ℤ} (hn : 0 < n) : 0 < n.natAbs :=
   Int.natAbs_pos.mpr hn.ne'
 
-/-- Extension for the `positivity` tactic: `Int.natAbs` is positive when its input is.
-Since the output type of `Int.natAbs` is `ℕ`, the nonnegative case is handled by the default
-`positivity` tactic.
--/
-@[positivity Int.natAbs _]
-meta def evalNatAbs : PositivityExt where eval {u α} _zα pα? e :=
-  match pα? with | none => pure .none | some _ => do
-  match u, α, e with
-  | 0, ~q(ℕ), ~q(Int.natAbs $a) =>
-    let zα' : Q(Zero Int) := q(inferInstance)
-    let pα' : Q(PartialOrder Int) := q(inferInstance)
-    assertInstancesCommute
-    let ra ← core zα' pα' a
-    match ra with
-    | .positive pa =>
-      pure (.positive q(int_natAbs_pos $pa))
-    | .nonzero pa =>
-      pure (.positive q(Int.natAbs_pos.mpr $pa))
-    | .nonnegative _pa =>
-      pure .none
-    | .none =>
-      pure .none
-  | _, _, _ => throwError "not Int.natAbs"
+attribute [positivity_lemma] Int.natAbs_pos
 
 /-- Extension for the `positivity` tactic: `Nat.cast` is always non-negative,
 and positive when its input is. -/
@@ -507,19 +488,7 @@ attribute [positivity_lemma]
   Nat.gcd_pos_of_pos_left
   Nat.gcd_pos_of_pos_right
   Nat.lcm_pos
-
-/-- Extension for `Nat.sqrt`. -/
-@[positivity Nat.sqrt _]
-meta def evalNatSqrt : PositivityExt where eval {u α} z p e :=
-  match p with | none => throwError "not PartialOrder ℕ" | some p => do
-  match u, α, e with
-  | 0, ~q(ℕ), ~q(Nat.sqrt $n) =>
-    match ← core z p n with
-    | .positive pa =>
-      assumeInstancesCommute
-      return .positive q(Nat.sqrt_pos.mpr $pa)
-    | _ => failure
-  | _, _, _ => throwError "not Nat.sqrt"
+  Nat.sqrt_pos
 
 attribute [positivity_lemma]
   Int.gcd_pos_of_ne_zero_left

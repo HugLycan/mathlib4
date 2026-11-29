@@ -69,6 +69,9 @@ Each non-typeclass propositional premise must also have one of these positivity 
 for a direct argument `xᵢ`, and the conclusion must not depend on it.
 All other arguments, except for typeclass arguments, must appear in the conclusion.
 
+The lemma can also be an `↔` whose left-hand side is the conclusion, such as
+`neg_ne_zero : -a ≠ 0 ↔ a ≠ 0`. Its right-hand side is then used as a premise.
+
 `positivity` tries to prove
 these premises recursively and may use a matching local hypothesis.
 
@@ -264,6 +267,8 @@ structure PositivityLemma where
   prio : Nat
   /-- The strictness kind concluded by the lemma. -/
   kind : OrderRel
+  /-- Whether the lemma is an `↔`, which is then used through `Iff.mpr`. -/
+  isIff : Bool := false
   deriving Inhabited
 
 /-- A collection of `positivity` lemmas, to be stored in the environment extension. -/
@@ -361,7 +366,14 @@ initialize registerBuiltinAttribute {
     let prio ← getAttrParamOptPrio stx[1]
     let cinfo ← getConstInfo declName
     forallTelescope cinfo.type fun xs type => do
-      positivityLemmaExt.add (← makePositivityLemma xs type declName prio) kind
+      if let some (lhs, rhs) := type.iff? then
+        withLocalDeclD `h rhs fun h => do
+          let lem ← try makePositivityLemma (xs.push h) lhs declName prio
+            catch e => throwError
+              "{e.toMessageData}\nFor an `↔` lemma, the left-hand side must be the conclusion."
+          positivityLemmaExt.add { lem with isIff := true } kind
+      else
+        positivityLemmaExt.add (← makePositivityLemma xs type declName prio) kind
     -- TODO: track what `[positivity_lemma]` decls are actually used at use sites
     unless kind == .local do recordExtraRevUseOfCurrentModule
 }
@@ -692,10 +704,14 @@ def mkProof (lem : PositivityLemma) (goalType : Q(Prop))
     (prePfs : Array Expr) : MetaM Expr := do
   let lmvars := (← getMCtx).lmvarCounter
   let goal ← mkFreshExprMVar goalType
+  let mut lemPf ← mkConstWithFreshMVarLevels lem.declName
+  if lem.isIff then
+    -- Turn `∀ xs, a ↔ b` into `∀ xs, b → a`, so that `b` is the last premise.
+    lemPf ← forallTelescope (← inferType lemPf) fun xs _ => do
+      mkLambdaFVars xs (← mkAppM ``Iff.mpr #[mkAppN lemPf xs])
   -- Instance transparency is needed so that e.g. an `[LE α]` argument of `lem` can be unified
   -- with the `LE` instance coming from the `PartialOrder α` instance used by `positivity`.
-  let subgoals ← withReducibleAndInstances <|
-    goal.mvarId!.apply <|← mkConstWithFreshMVarLevels lem.declName
+  let subgoals ← withReducibleAndInstances <| goal.mvarId!.apply lemPf
   unless subgoals.length == prePfs.size do
     throwError "unexpected number of subgoals when applying {lem.declName}: \
       expected {prePfs.size}, got {subgoals.length}"
